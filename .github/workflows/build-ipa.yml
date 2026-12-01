@@ -1,0 +1,47 @@
+name: Build MyDrive IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xcodegen and ldid
+        run: |
+          brew install xcodegen ldid
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned arm64 app
+        run: |
+          xcodebuild \
+            -project MyDrive.xcodeproj \
+            -scheme MyDrive \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Sign with ldid for TrollStore and package IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/MyDrive.app"
+          ldid -SMyDrive/entitlements.plist "$APP_PATH/MyDrive"
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -qry MyDrive-iOS16.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyDrive-iOS16.ipa
+          path: MyDrive-iOS16.ipa
